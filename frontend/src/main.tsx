@@ -126,7 +126,9 @@ function App() {
       const { id } = await api<{ id: string }>("research", { symbol });
       const response = await fetch("/api/runs/" + id + "/events", {
         headers: sessionHeaders(),
-        signal: AbortSignal.timeout(180000),
+        // The backend allows a five-minute hearing window; keep the SSE reader
+        // open through that ceiling so a slow but valid hearing can commit and refresh.
+        signal: AbortSignal.timeout(360000),
       });
       if (!response.ok || !response.body)
         throw Error("Could not open execution stream");

@@ -23,3 +23,12 @@ it("retains raw OHLCV and normalizes BharatStock adjustment factors",async()=>{
  const {bharatSnapshot}=await import("../src/providers/commercial");const s=await bharatSnapshot("INFY");
  expect(s.rows).toHaveLength(24);expect(s.rows[0].close).toBe(100);expect(s.ohlcv![0].close).toBe(200);expect(s.metadata!.mark).toBe(200);
 });
+it("keeps the latest common stock/NIFTY EOD date when the quote is newer",async()=>{
+ vi.stubEnv("BHARATSTOCK_API_KEY","fixture-key");vi.stubEnv("SEC_USER_AGENT","");
+ const dates=Array.from({length:24},(_,i)=>new Date(Date.now()-(24-i)*86400000).toISOString().slice(0,10));
+ const prices=dates.map(trade_date=>({trade_date,open:198,high:204,low:196,close:200,volume:100,adjusted_close:200,adjustment_factor:1}));
+ const quoteDate=new Date().toISOString().slice(0,10);
+ vi.stubGlobal("fetch",vi.fn(async(url:string)=>Response.json(url.includes("corporate-actions")?{data:[],pagination:{total_pages:1}}:url.includes("/prices")?{data:url.includes("/indices/")?prices.slice(0,-1).map(r=>({trade_date:r.trade_date,close:1000})):prices,pagination:{total_pages:1}}:{symbol:"INFY",isin:"TESTONLY",exchange:"NSE",company_name:"Infosys",sector:"Technology",latest_price:{trade_date:quoteDate,close:203}})));
+ const {bharatSnapshot}=await import("../src/providers/commercial");const s=await bharatSnapshot("INFY");
+ expect(s.rows.at(-1)!.date).toBe(dates.at(-2));expect(s.metadata!.markDate).toBe(quoteDate);expect(s.metadata!.mark).toBe(203);
+});

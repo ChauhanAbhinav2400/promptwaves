@@ -247,13 +247,18 @@ export async function bharatSnapshot(symbol: SymbolId): Promise<Snapshot> {
         volume: r.volume,
       };
     });
-  if (!rows.length || rows.at(-1)!.date !== q.latest_price.trade_date)
-    throw new MarketFailure("AS_OF_MISMATCH");
-  const last = stock.find((r) => r.trade_date === q.latest_price.trade_date)!;
+  if (!rows.length) throw new MarketFailure("MISSING_ALIGNED_HISTORY");
+  const asOf = rows.at(-1)!,
+    last = stock.find((r) => r.trade_date === q.latest_price.trade_date);
+  // Intraday quote and NIFTY EOD feeds can publish on different schedules.
+  // Research uses only the latest stock/NIFTY date common to both histories;
+  // a newer quote remains a separate display mark and never enters returns.
   if (
-    Math.abs(last.close - q.latest_price.close) >
-    Math.max(0.02, last.close * 0.001)
+    q.latest_price.trade_date < asOf.date ||
+    q.latest_price.trade_date > new Date().toISOString().slice(0, 10)
   )
+    throw new MarketFailure("AS_OF_MISMATCH");
+  if (last && Math.abs(last.close - q.latest_price.close) > Math.max(0.02, last.close * 0.001))
     throw new MarketFailure("MARK_MISMATCH");
   const ref = "https://bharatstockapi.com/v1/stocks/" + symbol + "/prices";
   const doc = await companyFiling(symbol);

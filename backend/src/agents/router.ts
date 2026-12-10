@@ -48,6 +48,7 @@ export function classify(error: unknown): ProviderError {
   );
 }
 export type Audit = {
+  diagnostics?: {category: string; issues: {path: string; requirement: string; receivedType: string; fields?: string[]}[]};
   role: string;
   provider: string;
   model: string;
@@ -61,6 +62,7 @@ export type Audit = {
   upstream?: string;
 };
 export type Task<T> = {
+  onQueue?: (waitMs: number) => void;
   role: string;
   system: string;
   input: unknown;
@@ -233,13 +235,22 @@ export class AIRouter {
           (task.system.length + JSON.stringify(task.input).length) / 3,
         ) + (a.outputBudget?.(task as Task<unknown>) || task.maxTokens || 1024);
       const queued = Date.now();
-      while (
-        s.active >= concurrency &&
-        !s.openUntil &&
-        Date.now() - queued < Number(process.env.AI_QUEUE_WAIT_MS || 5000) &&
-        !signal.aborted
-      )
-        await new Promise((ok) => setTimeout(ok, 50));
+      let announced = false;
+      while (!signal.aborted && s.openUntil <= this.now() && reservation <= tpm &&
+        Date.now() - queued < Number(process.env.AI_QUEUE_WAIT_MS || 130000)) {
+        if (this.now() - s.window >= 60000) {
+          s.window = this.now(); s.requests = 0; s.tokens = 0;
+        }
+        const budgetBlocked = s.requests >= rpm || s.tokens + reservation > tpm;
+        if (s.active < concurrency && !budgetBlocked) break;
+        if (!announced) {
+          const waitMs = budgetBlocked ? Math.max(0, s.window + 60000 - this.now()) : 50;
+          task.onQueue?.(waitMs);
+          event({...audit, fallbackReason: budgetBlocked ? "LOCAL_BUDGET" : "LOCAL_CONCURRENCY"}, "queued");
+          announced = true;
+        }
+        await new Promise(ok => setTimeout(ok, 50));
+      }
       if (signal.aborted)
         throw new ProviderError(task.signal?.aborted ? "CANCELLED" : "TIMEOUT");
       if (this.pending.has(key) && task.cache !== false) {
@@ -284,9 +295,10 @@ export class AIRouter {
             s.requests++;
             s.tokens += reservation;
             audit.retries = attempt;
+            let parsed: unknown;
             try {
               const wire = await a.generate(
-                task as Task<unknown>,
+                (attempt && audit.diagnostics ? {...task, system: task.system + " Your previous response failed validation. Correct these schema issues and return only the required JSON: " + JSON.stringify(audit.diagnostics)} : task) as Task<unknown>,
                 providerSignal,
               );
               s.tokens +=
@@ -298,7 +310,8 @@ export class AIRouter {
                 tokens: wire.tokens ?? null,
                 ...(wire.upstream ? { upstream: wire.upstream } : {}),
               });
-              const data = task.schema.parse(JSON.parse(wire.content));
+              parsed = JSON.parse(wire.content);
+              const data = task.schema.parse(parsed);
               task.validate?.(data);
               Object.assign(audit, {
                 model: wire.model,
@@ -323,6 +336,13 @@ export class AIRouter {
               return value;
             } catch (e) {
               const error = classify(e);
+              if (error.kind === "CONTRACT") {
+                audit.diagnostics = {category: e instanceof SyntaxError ? "INVALID_JSON" : "SCHEMA_OR_EVIDENCE", issues: e instanceof z.ZodError ? e.issues.map(issue => {
+                  let value: any = parsed;
+                  for (const part of issue.path) value = value?.[part];
+                  return {path: issue.path.join("."), requirement: issue.code === "custom" ? issue.message : issue.code + ("expected" in issue ? ": " + issue.expected : ""), receivedType: value === null ? "null" : Array.isArray(value) ? "array" : typeof value, ...("keys" in issue ? {fields: issue.keys} : {})};
+                }) : [{path:"",requirement:"Valid JSON object matching the supplied schema",receivedType:"unparsed"}]};
+              }
               s.lastError = error.kind;
               event(
                 {

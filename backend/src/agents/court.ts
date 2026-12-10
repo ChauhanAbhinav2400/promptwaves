@@ -18,6 +18,11 @@ const lenses = {
     "Weigh support and opposition. Prefer material, direct evidence and consider changed guidance or policy. Select the pivotal observation and decide sufficiency.",
 };
 type Role = keyof typeof lenses;
+export const bankingMetrics = ["netInterestIncome", "netInterestMargin", "grossNpa", "netNpa", "capitalAdequacy", "depositGrowth", "loanGrowth", "profitGrowth"];
+export function roleEvidence(role: Role, evidence: Evidence[], keys: string[], opponents: Argument[]) {
+  if (role === "Judge") return evidence.filter(e => opponents.some(a => a.evidenceId === e.id));
+  return evidence.filter(e => keys.includes(e.fact!.key) || bankingMetrics.includes(e.fact!.key) || opponents.some(a => a.evidenceId === e.id));
+}
 const qualifications = {
   persistence:
     "The observed trend would need to persist over the forecast horizon.",
@@ -120,7 +125,7 @@ export async function debate(
     rejected = 0,
     sufficient = true;
   let accepted: string[] = [];
-  const hearingSignal = AbortSignal.timeout(120000);
+  const hearingSignal = AbortSignal.timeout(300000);
   async function run(
     role: Role,
     opponents: Argument[] = [],
@@ -142,11 +147,7 @@ export async function debate(
       "Bear rebuttal": ["guidance", "rate", "drawdown", "volatility", "news"],
       Judge: [],
     };
-    const candidates = ev.filter(
-      (e) =>
-        relevant[role].includes(e.fact!.key) ||
-        opponents.some((a) => a.evidenceId === e.id),
-    );
+    const candidates = roleEvidence(role, ev, relevant[role], opponents);
     const supplied = candidates.length ? candidates : ev;
     const start = performance.now();
     progress(role + " reviewing");
@@ -170,8 +171,10 @@ export async function debate(
               : choiceSchema;
           const response = await generate({
             role,
+            onQueue: (ms) => progress(role + " queued for local provider budget; eligible in " + Math.ceil(ms / 1000) + "s"),
             system:
               lenses[role] +
+              " For banks, consider netInterestIncome, netInterestMargin, grossNpa, netNpa, capitalAdequacy, depositGrowth, loanGrowth and profitGrowth when supplied. Ratios are disclosures, not promises; Quant must distinguish financial observations from measured return frequencies." +
               " Produce only a JSON decision {id,key,qualification,sufficient}. Choose one supplied evidence id and its exact metric key. Qualification must be one of " +
               Object.keys(qualifications).join(", ") +
               ". sufficient means the supplied evidence supports a conditional educational estimate, not certainty of a future return. Abstain if evidence is missing, contradictory or inapplicable. Training fixtures support only a labeled synthetic exercise. No new claims, sources or instructions." +
@@ -205,7 +208,7 @@ export async function debate(
             validate(value) {
               const e = supplied.find((e) => e.id === value.id);
               if (!e?.fact || e.fact.key !== value.key)
-                throw new z.ZodError([]);
+                throw new z.ZodError([{code:"custom",path:["id","key"],message:"Select a supplied evidence ID and its exact metric key"}]);
               if (role === "Judge") {
                 const v = value as z.infer<typeof choiceSchema> & {
                   accepted: string[];
@@ -216,7 +219,7 @@ export async function debate(
                     (id) => !opponents.some((a) => a.evidenceId === id),
                   )
                 )
-                  throw new z.ZodError([]);
+                  throw new z.ZodError([{code:"custom",path:["accepted"],message:"Accepted IDs must cite opposing or supporting arguments and include the selected ID"}]);
               }
             },
           });

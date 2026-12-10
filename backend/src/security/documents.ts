@@ -42,6 +42,11 @@ export async function fetchDocument(
         family: 4,
         lookup: (_host, _opts, cb) => cb(null, ips[0].address, 4),
         signal: AbortSignal.timeout(6500),
+        headers:
+          /^(www\.|data\.)sec\.gov$/.test(url.hostname) &&
+          process.env.SEC_USER_AGENT
+            ? { "User-Agent": process.env.SEC_USER_AGENT }
+            : undefined,
       },
       (res) => {
         const type = String(res.headers["content-type"] || "").split(";")[0],
@@ -55,10 +60,19 @@ export async function fetchDocument(
               "application/xml",
               "text/xml",
               "application/rss+xml",
+              ...(url.hostname === "data.sec.gov" ? ["application/json"] : []),
             ].includes(type))
         ) {
           res.destroy();
-          reject(Error("Unsupported source response (HTTP "+res.statusCode+"; "+type+")"));
+          reject(
+            Error(
+              "Unsupported source response (HTTP " +
+                res.statusCode +
+                "; " +
+                type +
+                ")",
+            ),
+          );
           return;
         }
         const chunks: Buffer[] = [];

@@ -113,7 +113,23 @@ export function admit(doc: SourceDoc, cutoff = new Date().toISOString()) {
   const flags = indicators(doc.passage);
   // Structured metrics produced inside the quantitative module have their own arithmetic check.
   // Require a literal number or a machine-readable value in externally supplied financial observations.
-  if (["revenue", "guidance", "rate", "assets"].includes(doc.fact.key)) {
+  if (
+    [
+      "revenue",
+      "guidance",
+      "rate",
+      "assets",
+      "netInterestIncome",
+      "netInterestMargin",
+      "grossNpa",
+      "netNpa",
+      "capitalAdequacy",
+      "depositGrowth",
+      "loanGrowth",
+      "profitGrowth",
+      "operatingMargin",
+    ].includes(doc.fact.key)
+  ) {
     const numbers = (doc.passage.match(/[-+]?\d[\d,]*(?:\.\d+)?/g) || []).map(
       (x) => Number(x.replaceAll(",", "")),
     );
@@ -131,6 +147,15 @@ export function admit(doc: SourceDoc, cutoff = new Date().toISOString()) {
       guidance: /guidance|outlook/i,
       rate: /policy rate|repo rate|interest rate/i,
       assets: /assets/i,
+      netInterestIncome: /net interest income/i,
+      netInterestMargin: /net interest margin/i,
+      grossNpa: /gross non-performing/i,
+      netNpa: /net non-performing/i,
+      capitalAdequacy: /capital adequacy/i,
+      depositGrowth: /deposits.*grew/i,
+      loanGrowth: /loans?.*grew|loan portfolio.*grew/i,
+      profitGrowth: /profit after tax.*increased/i,
+      operatingMargin: /operating margin/i,
     };
     if (!terms[doc.fact.key].test(doc.passage))
       flags.push("Predicate does not match the passage");

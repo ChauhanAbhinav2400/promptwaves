@@ -3,6 +3,7 @@ import { fetchDocument, parsePdf } from "../security/documents";
 import { clean, indicators, digest } from "../evidence/firewall";
 import { searchOfficial } from "./tavily";
 import { companyFiling } from "./sec";
+import { discoverFinancials } from "./sec-filings";
 import type { SourceDoc } from "../../../packages/shared/index.ts";
 import { isOfficialDocument } from "./catalog";
 import { feedPages, catalog } from "./catalog";
@@ -141,6 +142,21 @@ export async function investigate(query: string, symbol: SymbolId | "MARKET") {
       );
     }
   }
+  if (symbol !== "MARKET") {
+    const filings = await discoverFinancials(symbol);
+    attempts.push(...filings.attempts);
+    for (const filing of filings.documents)
+      documents.push({
+        url: filing.ref,
+        title: filing.title,
+        published: filing.published,
+        retrieved: new Date().toISOString(),
+        text: filing.passage,
+        hash: digest(filing.passage),
+        threats: indicators(filing.passage),
+        record: filing,
+      });
+  }
   const feeds = await Promise.allSettled(
     (["RBI", "SEBI", "NSE"] as const).map(async (name) => ({
       name,
@@ -205,7 +221,7 @@ export async function investigate(query: string, symbol: SymbolId | "MARKET") {
       }),
     );
   });
-  let retrievals = documents.length;
+  let retrievals = 0;
   const maxDocuments = Math.min(
     5,
     Number(process.env.INVESTIGATION_MAX_DOCUMENTS || 5),

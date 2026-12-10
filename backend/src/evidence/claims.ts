@@ -121,6 +121,17 @@ export function sourceMatches(c: AtomicClaim, url: string) {
       )
     );
   }
+  if (h === "www.sec.gov" && tickers.includes(c.entity as SymbolId)) {
+    const cik = catalog[c.entity as SymbolId].cik;
+    return (
+      !!cik &&
+      new RegExp(
+        "^/Archives/edgar/data/" +
+          Number(cik) +
+          "/[0-9]{18}/[a-zA-Z0-9_.-]+\\.html?$",
+      ).test(new URL(url).pathname)
+    );
+  }
   return (
     tickers.includes(c.entity as SymbolId) &&
     h === new URL(catalog[c.entity as SymbolId].ir).hostname

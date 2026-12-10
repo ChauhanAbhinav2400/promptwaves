@@ -34,7 +34,7 @@ import {
   Portfolio,
   Vault,
 } from "./pages/Workspace";
-import { api, type View } from "./features/api";
+import { api, sessionHeaders, type View } from "./features/api";
 import "@fontsource-variable/inter/wght.css";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "./style.css";
@@ -125,10 +125,7 @@ function App() {
     try {
       const { id } = await api<{ id: string }>("research", { symbol });
       const response = await fetch("/api/runs/" + id + "/events", {
-        headers: {
-          "X-Judge-Code": sessionStorage.getItem("judge-code") || "",
-          "X-Research-Context": context,
-        },
+        headers: sessionHeaders(),
         signal: AbortSignal.timeout(180000),
       });
       if (!response.ok || !response.body)

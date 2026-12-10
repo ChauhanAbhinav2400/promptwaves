@@ -1,16 +1,32 @@
 import type { DeskView } from "../../../backend/src/services/desk";
 export type View = DeskView;
 let sessionReady: Promise<void> | undefined;
+export function buildSessionHeaders(context: string | null, judgeCode: string | null) {
+  const normalizedContext = ["market", "synthetic", "evidence"].includes(context || "")
+    ? context!
+    : "market";
+  const code = judgeCode || "";
+  const isByteString = Array.from(code).every((character) => {
+    const point = character.codePointAt(0)!;
+    return point <= 0xff && point !== 0x0a && point !== 0x0d;
+  });
+  return {
+    "X-Research-Context": normalizedContext,
+    // Invalid Unicode credentials fail closed as an empty key instead of throwing in fetch.
+    "X-Judge-Code": isByteString ? code : "",
+  };
+}
+export const sessionHeaders = () =>
+  buildSessionHeaders(
+    sessionStorage.getItem("research-context"),
+    sessionStorage.getItem("judge-code"),
+  );
 export async function api<T>(
   path: string,
   body?: unknown,
   options: RequestInit = {},
 ): Promise<T> {
-  const headers: Record<string, string> = {
-    "X-Research-Context":
-      sessionStorage.getItem("research-context") || "market",
-    "X-Judge-Code": sessionStorage.getItem("judge-code") || "",
-  };
+  const headers: Record<string, string> = sessionHeaders();
   if (body !== undefined) headers["Content-Type"] = "application/json";
   // Establish the HttpOnly session once before concurrent company/source requests.
   sessionReady ??= fetch("/api/session", { headers })

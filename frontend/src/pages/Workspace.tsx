@@ -21,7 +21,7 @@ import {
   type Evidence,
   type SymbolId,
 } from "../../../packages/shared/index.ts";
-import { api, money, pct, signed, type View } from "../features/api";
+import { api, money, pct, signed, sessionHeaders, type View } from "../features/api";
 import { Empty, EvidenceButton, Section, Tag } from "../components/ui";
 export type PageProps = {
   d: View;
@@ -232,8 +232,8 @@ export function Arena({ d, open, refresh }: PageProps) {
           {
             method: "POST",
             headers: {
+              ...sessionHeaders(),
               "Content-Type": "application/pdf",
-              "X-Judge-Code": sessionStorage.getItem("judge-code") || "",
             },
             body: file,
           },

@@ -38,7 +38,7 @@ import { providerMode, snapshot, watchlist } from "../providers/market";
 import { market, marketField } from "../providers/provider";
 import { bulletin, discover, nseUrls } from "../providers/external";
 import { allocate, stress, value } from "../portfolio/risk";
-import { inputs, settle, chain } from "../forecasting/ledger";
+import { inputs, settle, chain, ResearchAbstentionError } from "../forecasting/ledger";
 import { parsePdf, fetchDocument } from "../security/documents";
 const textInput = z
   .object({
@@ -51,7 +51,7 @@ type Run = {
   owner: string;
   id: string;
   state: "running" | "completed" | "failed";
-  events: { step: string; at: string }[];
+  events: { step: string; at: string; details?: unknown }[];
   error?: string;
   result?: unknown;
 };
@@ -293,8 +293,8 @@ export function createApp() {
     const run: Run = { owner, id: researchRun.getStore() || randomUUID(), state: "running", events: [] };
     runs.set(run.id, run);
     busy++;
-    const emit = (step: string) =>
-      run.events.push({ step, at: new Date().toISOString() });
+    const emit = (step: string, details?: unknown) =>
+      run.events.push({ step, at: new Date().toISOString(), ...(details ? { details } : {}) });
     emit("Received item");
     void (async () => {
       let raw = b.text;
@@ -378,13 +378,21 @@ export function createApp() {
     const run: Run = { id: researchRun.getStore() || randomUUID(), owner, state: "running", events: [] };
     runs.set(run.id, run);
     busy++;
-    const emit = (step: string) =>
-      run.events.push({ step, at: new Date().toISOString() });
+    const emit = (step: string, details?: unknown) =>
+      run.events.push({ step, at: new Date().toISOString(), ...(details ? { details } : {}) });
     emit("Snapshot requested");
     void transaction(owner, async (d) => {
       const s = await prepare(d, symbol);
       emit("Evidence registry verified");
-      await execute(d, s, emit);
+      try {
+        const forecast = await execute(d, s, emit, run.id);
+        run.result = { status: "committed", researchRunId: run.id, forecastId: forecast.id };
+      } catch (error) {
+        if (!(error instanceof ResearchAbstentionError)) throw error;
+        const hearing = error.hearing;
+        run.result = { status: "abstained", researchRunId: run.id, hearingId: hearing.id, coverage: hearing.coverage, abstention: hearing.abstention };
+        emit("Research completed · forecast not committed", { researchRunId: run.id, coverage: hearing.coverage, abstention: hearing.abstention });
+      }
     })
       .then(() => {
         run.state = "completed";

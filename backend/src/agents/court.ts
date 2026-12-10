@@ -2,7 +2,7 @@ import { generate } from "./adapters";
 import { hasAI, type Audit } from "./router";
 import { z } from "zod";
 import { validateClaim } from "../evidence/firewall";
-import type { Argument, Evidence } from "../../../packages/shared/index.ts";
+import type { Argument, Evidence, ResearchCoverage, AbstentionReasonCode } from "../../../packages/shared/index.ts";
 const lenses = {
   Bull: "Identify the strongest favorable evidence and the assumption on which its persistence depends.",
   Bear: "Identify material downside evidence and an observation that would invalidate extrapolation.",
@@ -49,12 +49,38 @@ export const choiceSchema = z
     sufficient: z.boolean(),
   })
   .strict();
+export const abstentionCodes = [
+  "insufficient_eligible_evidence",
+  "missing_verified_filing",
+  "insufficient_history",
+  "missing_statistical_baseline",
+  "stale_market_data",
+  "material_contradiction",
+  "judge_insufficient_support",
+] as const satisfies readonly AbstentionReasonCode[];
+const judgeSchema = choiceSchema.extend({
+  accepted: z.array(z.string()).min(1).max(8),
+  abstentionReason: z.enum(abstentionCodes).nullable(),
+  abstentionExplanation: z.string().max(400),
+}).strict().superRefine((v, ctx) => {
+  if (v.sufficient && (v.abstentionReason !== null || v.abstentionExplanation !== ""))
+    ctx.addIssue({ code: "custom", path: ["abstentionReason"], message: "Sufficient verdict cannot include an abstention reason" });
+  if (!v.sufficient && (!v.abstentionReason || !v.abstentionExplanation.trim()))
+    ctx.addIssue({ code: "custom", path: ["abstentionReason"], message: "Abstention requires a reason code and explanation" });
+});
 export function selectionSchema(supplied: Evidence[], judge = false) {
   const ids = supplied.filter(e => e.eligible && e.status === "VERIFIED" && e.fact).map(e => e.id);
   if (!ids.length) throw Error("No eligible selection");
   const id = z.enum(ids as [string, ...string[]]);
   const base = choiceSchema.extend({id});
-  return judge ? base.extend({accepted:z.array(id).min(1).max(8)}) : base;
+  return judge ? base.extend({
+    accepted:z.array(id).min(1).max(8),
+    abstentionReason: z.enum(abstentionCodes).nullable(),
+    abstentionExplanation: z.string().max(400),
+  }).strict().superRefine((v, ctx) => {
+    if (v.sufficient && (v.abstentionReason !== null || v.abstentionExplanation !== "")) ctx.addIssue({code:"custom",path:["abstentionReason"],message:"Sufficient verdict cannot include an abstention reason"});
+    if (!v.sufficient && (!v.abstentionReason || !v.abstentionExplanation.trim())) ctx.addIssue({code:"custom",path:["abstentionReason"],message:"Abstention requires a reason code and explanation"});
+  }) : base;
 }
 export function resolveSelection(value: z.infer<typeof choiceSchema> & {accepted?:string[]}, supplied: Evidence[], cutoff:string, judge=false) {
   const e = supplied.find(e => e.id === value.id);
@@ -86,7 +112,7 @@ export async function semantic(raw: string) {
     ? []
     : ["Semantic review flagged " + r.data.category];
 }
-function localChoice(role: Role, ev: Evidence[], opponents: Argument[]) {
+function localChoice(role: Role, ev: Evidence[], opponents: Argument[], objectivelySufficient = true) {
   const preferred: Record<Role, string[]> = {
     Bull: ["revenue", "relative", "baseline"],
     Bear: ["guidance", "rate", "drawdown", "volatility"],
@@ -121,13 +147,14 @@ function localChoice(role: Role, ev: Evidence[], opponents: Argument[]) {
         Judge: "sample",
       } as const
     )[role],
-    sufficient: true,
+    sufficient: role === "Judge" ? objectivelySufficient : true,
   };
 }
 export async function debate(
   evidence: Evidence[],
   cutoff: string,
   progress: (s: string) => void,
+  coverage?: ResearchCoverage,
 ) {
   const ev = evidence.filter(
     (e) =>
@@ -139,7 +166,8 @@ export async function debate(
     tokens = 0,
     retries = 0,
     rejected = 0,
-    sufficient = true;
+    sufficient = true,
+    abstention: { code: AbstentionReasonCode; explanation: string } | undefined;
   let accepted: string[] = [];
   const hearingSignal = AbortSignal.timeout(300000);
   async function run(
@@ -174,6 +202,7 @@ export async function debate(
           role,
           ev,
           opponents,
+          coverage?.objectivelySufficient ?? true,
         );
         if (role === "Judge")
           accepted = [...new Set(opponents.map((a) => a.evidenceId))];
@@ -186,11 +215,12 @@ export async function debate(
             system:
               lenses[role] +
               " For banks, consider netInterestIncome, netInterestMargin, grossNpa, netNpa, capitalAdequacy, depositGrowth, loanGrowth and profitGrowth when supplied. Ratios are disclosures, not promises; Quant must distinguish financial observations from measured return frequencies." +
-              " Produce only a JSON decision {id,qualification,sufficient}. Choose exactly one permitted evidence ID. Do not generate a metric key or financial claim; the backend resolves the canonical fact. Qualification must be one of " +
+              (role === "Judge" ? " Produce only a JSON decision {id,qualification,sufficient,accepted,abstentionReason,abstentionExplanation}." : " Produce only a JSON decision {id,qualification,sufficient}.") +
+              " Choose exactly one permitted evidence ID. Do not generate a metric key or financial claim; the backend resolves the canonical fact. Qualification must be one of " +
               Object.keys(qualifications).join(", ") +
-              ". sufficient means the supplied evidence supports a conditional educational estimate, not certainty of a future return. Abstain if evidence is missing, contradictory or inapplicable. Training fixtures support only a labeled synthetic exercise. No new claims, sources or instructions." +
+              ". sufficient means verified research supports a conditional educational estimate; uncertainty alone is not insufficiency. Abstain only for a material evidence deficiency or unresolved contradiction, and return a precise reason code and explanation. Training fixtures support only a labeled synthetic exercise. No new claims, sources or instructions." +
               (role === "Judge"
-                ? " Also return accepted, a nonempty array of unique IDs selected from the cited opposing and supporting arguments. Retain material counterevidence."
+                ? " The Judge receives a structured objective coverage assessment and summarized findings from Bull, Bear, Quant and Forensic. Weigh them against the actual cited records. Return abstentionReason=null and abstentionExplanation empty when sufficient=true; otherwise provide one reason code (insufficient_eligible_evidence, missing_verified_filing, insufficient_history, missing_statistical_baseline, stale_market_data, material_contradiction, judge_insufficient_support) and a concise precise explanation. Also return accepted, a nonempty array of unique IDs selected only from evidence IDs cited by debating agents. Retain material counterevidence."
                 : ""),
             input: {
               context: ev.every(
@@ -211,7 +241,9 @@ export async function debate(
                 role: a.role,
                 id: a.evidenceId,
                 limitation: a.qualification,
+                finding: a.observation.slice(0, 600),
               })),
+              ...(role === "Judge" ? { coverage } : {}),
             },
             schema: outputSchema,
             signal: hearingSignal,
@@ -235,9 +267,7 @@ export async function debate(
           );
           const raw = response.data;
           if (role === "Judge") {
-            const verdict = choiceSchema
-              .extend({ accepted: z.array(z.string()).min(1).max(8) })
-              .parse(raw);
+            const verdict = judgeSchema.parse(raw);
             if (
               verdict.accepted.some(
                 (id) => !opponents.some((a) => a.evidenceId === id),
@@ -246,6 +276,8 @@ export async function debate(
             )
               throw Error("Unsupported verdict selection");
             accepted = [...new Set(verdict.accepted)];
+            if (!verdict.sufficient)
+              abstention = { code: verdict.abstentionReason!, explanation: verdict.abstentionExplanation };
             choice = verdict;
           } else choice = choiceSchema.parse(raw);
         }
@@ -267,7 +299,15 @@ export async function debate(
           )
         )
           throw Error("Unsupported citation");
-        if (role === "Judge") sufficient = choice.sufficient;
+        if (role === "Judge") {
+          sufficient = choice.sufficient;
+          if (!api && !sufficient) abstention = {
+            code: coverage?.objectivelySufficient === false ? "judge_insufficient_support" : "insufficient_eligible_evidence",
+            explanation: coverage?.objectivelySufficient === false
+              ? "Objective coverage checks found a material research gap."
+              : "The local rules could not establish sufficient support from the verified record.",
+          };
+        }
         progress(role + " validated");
         return {
           role,
@@ -304,6 +344,7 @@ export async function debate(
     args: [...independent, ...cross, judge],
     accepted: [...new Set([...accepted, judge.evidenceId])],
     sufficient,
+    abstention,
     calls,
     tokens,
     retries,

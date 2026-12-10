@@ -29,9 +29,17 @@ export type PageProps = {
   refresh: () => Promise<void>;
 };
 export function Court({ d, open }: PageProps) {
-  const f = d.desk.forecasts.findLast((x) => x.symbol === d.symbol);
-  if (!f)
-    return (
+  const f = d.desk.forecasts.findLast((x) => x.symbol === d.symbol),
+    h = d.desk.hearings?.findLast((x) => x.symbol === d.symbol),
+    latestAbstention = h?.status === "abstained" && (!f || h.at > f.created);
+  if (latestAbstention || !f)
+    return latestAbstention ? (
+      <>
+        <div className="banner"><Scale /><div><strong>Research completed · no forecast committed</strong><small>Run {h.runId} · {h.coverage.eligibleEvidenceCount} eligible evidence records</small></div><Tag>Abstained</Tag></div>
+        <Section title="Judge’s abstention"><div className="content"><strong>{h.abstention?.code}</strong><p>{h.abstention?.explanation}</p><small>Baseline {(100 * h.coverage.baselineProbability).toFixed(1)}% · {h.coverage.historicalSampleSize} completed windows · {h.coverage.marketData.stale ? "stale" : "fresh"} market data</small></div></Section>
+        {h.arguments.map((a) => <Section key={a.role} title={a.role}><article className="argument"><div><p>{a.observation} <EvidenceButton e={d.desk.evidence.find((e) => e.id === a.evidenceId)} open={open} /></p><small>{a.qualification}</small></div></article></Section>)}
+      </>
+    ) : (
       <Section title="Hearing docket">
         <Empty>Start research for {d.symbol} to open its first hearing.</Empty>
       </Section>

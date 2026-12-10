@@ -240,6 +240,41 @@ export interface Forecast {
   retries: number;
   ms: number;
 }
+export type AbstentionReasonCode =
+  | "insufficient_eligible_evidence"
+  | "missing_verified_filing"
+  | "insufficient_history"
+  | "missing_statistical_baseline"
+  | "stale_market_data"
+  | "material_contradiction"
+  | "judge_insufficient_support";
+export interface ResearchCoverage {
+  eligibleEvidenceCount: number;
+  categories: { source: string; count: number; periods: string[] }[];
+  verifiedFinancialFiling: { present: boolean; metrics: string[]; periods: string[] };
+  bankingMetricCoverage: { required: boolean; presentCount: number; sufficient: boolean };
+  unresolvedContradictions: string[];
+  historicalSampleSize: number;
+  baselineProbability: number;
+  marketData: { latestDate: string; retrieved: string; stale: boolean };
+  benchmarkAvailable: boolean;
+  objectivelySufficient: boolean;
+  limitations: string[];
+}
+export interface ResearchHearing {
+  id: string;
+  runId: string;
+  symbol: SymbolId;
+  at: string;
+  cutoff: string;
+  status: "committed" | "abstained";
+  evidenceIds: string[];
+  arguments: Argument[];
+  coverage: ResearchCoverage;
+  accepted: string[];
+  forecastId?: string;
+  abstention?: { code: AbstentionReasonCode; explanation: string };
+}
 export interface Trade {
   at: string;
   symbol: SymbolId;
@@ -280,6 +315,7 @@ export interface Settlement {
 }
 export interface Desk {
   snapshots?: Record<string, Snapshot>;
+  hearings?: ResearchHearing[];
   evidence: Evidence[];
   forecasts: Forecast[];
   book: Book;

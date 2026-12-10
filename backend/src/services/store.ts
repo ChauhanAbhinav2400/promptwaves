@@ -22,6 +22,7 @@ function collection() {
   return connection;
 }
 export const empty = (): Desk => ({
+  hearings: [],
   evidence: [],
   forecasts: [],
   book: newBook(),

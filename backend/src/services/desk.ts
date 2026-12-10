@@ -6,7 +6,7 @@ import type {
 } from "../../../packages/shared/index.ts";
 import { admit, review, seedEvidence } from "../evidence/firewall";
 import { snapshot, watchlist } from "../providers/market";
-import { chain, inputs, research, snapshotId } from "../forecasting/ledger";
+import { chain, inputs, research, snapshotId, ResearchAbstentionError } from "../forecasting/ledger";
 import { value, limits, type Prices } from "../portfolio/risk";
 import { comparableMarks } from "../portfolio/marks";
 import { tickers } from "../../../packages/shared/index.ts";
@@ -115,13 +115,22 @@ export async function execute(
   d: Desk,
   s: Snapshot,
   progress: (s: string) => void,
+  runId?: string,
 ) {
   // Retain prior source versions in the vault, but give analysts only the pinned current source set.
+  d.hearings ??= [];
   const context = { ...d, evidence: active(d, s) };
-  const f = await research(context, s, progress);
   d.snapshots ??= {};
   d.snapshots[snapshotId(s)] = s;
-  return f;
+  try {
+    return await research(context, s, progress, runId);
+  } catch (error) {
+    if (!(error instanceof ResearchAbstentionError)) throw error;
+    d.hearings ??= [];
+    d.hearings.push(error.hearing);
+    progress("Verified research saved · Judge abstained · " + error.hearing.abstention?.code);
+    throw error;
+  }
 }
 export async function shock(
   d: Desk,

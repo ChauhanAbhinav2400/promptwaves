@@ -42,7 +42,9 @@ export function Research({
     s = d.symbol,
     c = companies[s],
     w = d.watchlist.find((x) => x.symbol === s)!,
-    f = d.desk.forecasts.findLast((x) => x.symbol === s);
+    f = d.desk.forecasts.findLast((x) => x.symbol === s),
+    h = d.desk.hearings?.findLast((x) => x.symbol === s),
+    abstained = h?.status === "abstained" && (!f || h.at > f.created);
   const points = d.rows.slice(-range),
     first = points[0],
     rows = points.map((x) => ({
@@ -74,8 +76,8 @@ export function Research({
           <span>
             <Scale /> Outperformance probability
           </span>
-          <strong>{f ? pct(f.probability) : "Awaiting verdict"}</strong>
-          <small>20 sessions · vs NIFTY 50</small>
+          <strong>{f && !abstained ? pct(f.probability) : abstained ? "Judge abstained" : "Awaiting verdict"}</strong>
+          <small>{abstained ? h.abstention?.explanation : "20 sessions vs NIFTY 50"}</small>
         </div>
         <div>
           <span>

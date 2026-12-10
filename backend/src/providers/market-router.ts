@@ -1,4 +1,9 @@
 import type { Snapshot, SymbolId } from "../../../packages/shared/index.ts";
+import {readFile,writeFile,mkdir} from "node:fs/promises";
+import {resolve} from "node:path";
+import {createHash} from "node:crypto";
+const cacheDir=()=>resolve(process.env.DATA_DIR || '.data','market-cache');
+const checksum=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export class MarketFailure extends Error {
   constructor(public category: string) {
     super(category);
@@ -76,8 +81,13 @@ export class MarketDataRouter {
         continue;
       }
       const key = id + ":" + symbol,
-        cached = this.cache.get(key),
         h = this.health.get(id) || { openUntil: 0 };
+      if(process.env.MARKET_DISK_CACHE === "true" && !this.cache.has(key))try {
+        const saved=JSON.parse(await readFile(resolve(cacheDir(),id+'-'+symbol+'.json'),'utf8'));
+        if(saved.hash===checksum(saved.snapshot)&&Date.now()-saved.at<86400000)
+          this.cache.set(key,{at:saved.at,snapshot:validateSnapshot(saved.snapshot,symbol)});
+      } catch { /* Missing or invalid cache must never replace provider validation. */ }
+      const cached=this.cache.get(key);
       if (
         cached &&
         Date.now() - cached.at <
@@ -106,6 +116,7 @@ export class MarketDataRouter {
               at: Date.now(),
               snapshot: structuredClone(s),
             });
+            if(process.env.MARKET_DISK_CACHE === "true")try {await mkdir(cacheDir(),{recursive:true});await writeFile(resolve(cacheDir(),id+'-'+symbol+'.json'),JSON.stringify({at:Date.now(),snapshot:s,hash:checksum(s)}));}catch{/* A cache write failure does not invalidate an accepted provider response. */}
             this.health.set(id, {
               lastSuccess: new Date().toISOString(),
               openUntil: 0,

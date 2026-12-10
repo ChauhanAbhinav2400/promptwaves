@@ -1,4 +1,7 @@
 import { z } from "zod";
+import {readFile,writeFile,mkdir} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {resolve} from 'node:path';
 import { catalog } from "./catalog";
 import { fetchDocument } from "../security/documents";
 import { clean, indicators } from "../evidence/firewall";
@@ -18,6 +21,7 @@ export function filingText(html: string) {
         return v > 0 && v <= 0x10ffff ? String.fromCodePoint(v) : " ";
       })
       .replace(/&nbsp;/gi, " ")
+      .replace(/&middot;/gi,"\u00b7")
       .replace(/&amp;/gi, "&")
       .replace(/&(?:ldquo|rdquo);/gi, '"')
       .replace(/&(?:lsquo|rsquo);/gi, "'")
@@ -30,6 +34,8 @@ let deniedUntil = 0;
 async function get(url: string) {
   const hit = cache.get(url);
   if (hit && Date.now() - hit.at < 900000) return hit.text;
+  const dir=resolve(process.env.DATA_DIR||'.data','sec-cache'),path=resolve(dir,createHash('sha256').update(url).digest('hex')+'.json');
+  try{const saved=JSON.parse(await readFile(path,'utf8'));if(saved.url===url&&Date.now()-saved.at<86400000&&saved.hash===createHash('sha256').update(saved.text).digest('hex')){cache.set(url,saved);return saved.text as string}}catch{/* Missing or invalid cache is retrieved again. */}
   if (url.startsWith("https://www.sec.gov/") && Date.now() < deniedUntil)
     throw Error("SEC archive access denied; cooldown");
   const task = queue.then(async () => {
@@ -38,6 +44,7 @@ async function get(url: string) {
       const r = await fetchDocument(url, [url]);
       const text = r.data.toString("utf8");
       cache.set(url, { at: Date.now(), text });
+      await mkdir(dir,{recursive:true});await writeFile(path,JSON.stringify({url,at:Date.now(),text,hash:createHash('sha256').update(text).digest('hex')}));
       return text;
     } catch (e) {
       if (/HTTP 403|HTTP 429/.test(String(e)))
@@ -110,15 +117,12 @@ export function extractFinancial(
     if (indicators(passage).length) continue;
     const value = Number(m[1].replaceAll(",", ""));
     if (!Number.isFinite(value)) continue;
-    const prefix = text.slice(0, begin);
-    const standalone = prefix.toLowerCase().lastIndexOf("standalone"),
-      consolidated = prefix.toLowerCase().lastIndexOf("consolidated");
-    const classification =
-      Math.max(standalone, consolidated) < 0
-        ? "unspecified"
-        : standalone > consolidated
-          ? "standalone"
-          : "consolidated";
+    const basis=passage.slice(0,180).match(/on a (standalone|consolidated) basis/i);
+    const classification=basis?.[1].toLowerCase()||'unspecified';
+    const point=['grossNpa','netNpa','capitalAdequacy','depositGrowth','loanGrowth'].includes(key);
+    const date=period.match(/(?:September|June|March|December)\s+\d{1,2},?\s+20\d{2}/i)?.[0];
+    const localPeriod=point?passage.match(/(?:as on|at)\s+((?:September|June|March|December)\s+\d{1,2},?\s+20\d{2})/i)?.[0]:passage.match(/Q[1-4]-20\d{2}|quarter ended (?:September|June|March|December)\s+\d{1,2},?\s+20\d{2}/i)?.[0];
+    const metricPeriod=localPeriod||(point?'As of ':'Quarter ended ')+date;
     out.push({
       symbol,
       source: "Filing",
@@ -133,13 +137,13 @@ export function extractFinancial(
         "; " +
         classification +
         " section; " +
-        period
+        metricPeriod
       ).slice(0, 350),
       fact: {
         key,
         value,
         unit: m[2] === "%" ? "%" : (key === "revenue" ? "USD " : "INR ") + m[2],
-        period: period.slice(0, 70),
+        period: metricPeriod.slice(0, 70),
         stance: 0,
       },
     });

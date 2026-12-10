@@ -10,6 +10,7 @@ import { companyFiling } from "./sec";
 const cap = new Map<string, { at: number; value: unknown }>(),
   pending = new Map<string, Promise<unknown>>();
 const daily = new Map<string, { date: string; count: number }>();
+export const marketRequests:{provider:string;path:string;at:string;status?:number}[]=[];
 export async function providerGet(
   provider: "indianapi" | "bharatstock",
   path: string,
@@ -45,11 +46,13 @@ export async function providerGet(
     if (used.count >= max) throw new MarketFailure("LOCAL_DAILY_BUDGET");
     used.count++;
     daily.set(provider, used);
+    const audit={provider,path,at:new Date().toISOString(),status:undefined as number|undefined};marketRequests.push(audit);
     const r = await fetch(url, {
       headers: { "X-API-Key": key },
       signal: AbortSignal.timeout(12000),
       redirect: "error",
     });
+    audit.status=r.status;
     if (!r.ok)
       throw new MarketFailure(
         r.status === 429

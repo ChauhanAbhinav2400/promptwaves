@@ -33,3 +33,10 @@ it("extracts literal bank observations with units and rejects wrong issuer", () 
     extractFinancial(text, "ICICIBANK", "https://www.sec.gov/x", "2026-10-19"),
   ).toEqual([]);
 });
+it("uses the metric's explicit basis and distinguishes dated ratios from quarterly income",()=>{
+ const text='ICICI Bank consolidated results for the quarter and six months ended September 30, 2026. Total capital adequacy ratio was 16.68% on a standalone basis, at September 30, 2026. Net interest margin was 4.18% in Q2-2027 compared to 4.36% in Q1-2027.';
+ const docs=extractFinancial(text,'ICICIBANK','https://www.sec.gov/x','2026-10-22');
+ expect(docs.find(d=>d.fact.key==='capitalAdequacy')?.locator).toContain('standalone');
+ expect(docs.find(d=>d.fact.key==='capitalAdequacy')?.fact.period).toBe('at September 30, 2026');
+ expect(docs.find(d=>d.fact.key==='netInterestMargin')?.fact.period).toBe('Q2-2027');
+});

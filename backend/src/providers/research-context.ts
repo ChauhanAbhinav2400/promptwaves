@@ -25,7 +25,8 @@ export async function researchContext(symbol: SymbolId) {
     for (const d of r.documents) {
       if (d.record) {
         documents.push(d.record);
-        continue;
+        if(d.record.provider!=="SEC EDGAR original filing")continue;
+        if(documents.some(x=>x.source==="News"&&x.ref===d.url))continue;
       }
       if (d.threats.some((t) => !t.startsWith("High-impact"))) continue;
       const date = Date.parse(d.published);

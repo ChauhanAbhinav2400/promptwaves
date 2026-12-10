@@ -286,9 +286,15 @@ export async function verifyClaims(
                 Math.max(0, d.text.search(/Date\s*:/i)),
                 Math.max(0, d.text.search(/Date\s*:/i)) + 180,
               ),
-              documentDate: d.published,
+              documentDate: d.published && d.text.includes(d.published) ? d.published : undefined,
             };
           }),
+        },
+        validate(value) {
+          if(value.verdict !== "SUPPORTED")return;
+          const document=docs[value.document];
+          const issue=document ? checkSupport(c,value.quote,document.text,value.published) : "Unknown document";
+          if(issue)throw new z.ZodError([{code:"custom",path:["published","quote"],message:issue}]);
         },
       });
       const d = docs[v.data.document],

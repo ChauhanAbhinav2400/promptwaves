@@ -5,11 +5,18 @@ import type {
   SymbolId,
 } from "../../../packages/shared/index.ts";
 import { admit, review, seedEvidence } from "../evidence/firewall";
-import { snapshot, watchlist } from "../providers/market";
-import { chain, inputs, research, snapshotId, ResearchAbstentionError } from "../forecasting/ledger";
+import { snapshot, watchlist, providerMode } from "../providers/market";
+import { validateSnapshot } from "../providers/market-router";
+import {
+  chain,
+  inputs,
+  research,
+  snapshotId,
+  ResearchAbstentionError,
+} from "../forecasting/ledger";
 import { value, limits, type Prices } from "../portfolio/risk";
 import { comparableMarks } from "../portfolio/marks";
-import { tickers } from "../../../packages/shared/index.ts";
+import { tickers, companies } from "../../../packages/shared/index.ts";
 import { verifyClaims } from "../evidence/claims";
 import { hasAI } from "../agents/router";
 import { semantic, modelName } from "../agents/court";
@@ -20,6 +27,57 @@ import { randomUUID } from "node:crypto";
 export function insert(d: Desk, ev: Evidence[]) {
   for (const e of ev)
     if (!d.evidence.some((x) => x.id === e.id)) d.evidence.push(e);
+}
+export function permittedPinnedSnapshot(
+  d: Desk,
+  symbol: SymbolId,
+): Snapshot | undefined {
+  const previous = d.forecasts.findLast((f) => f.symbol === symbol);
+  const pinned = previous?.snapshotId
+    ? d.snapshots?.[previous.snapshotId]
+    : undefined;
+  if (
+    !pinned ||
+    pinned.mode !== "Authorized" ||
+    providerMode() !== "Authorized"
+  )
+    return;
+  const mode = (process.env.MARKET_DATA_PROVIDER || "auto").toLowerCase();
+  const order = (
+    process.env.MARKET_DATA_PROVIDER_ORDER || "bharatstock,indianapi"
+  )
+    .split(",")
+    .map((value) => value.trim().toLowerCase());
+  const provider = pinned.provider.toLowerCase();
+  const enabled = provider.includes("bharatstock")
+    ? ["auto", "bharatstock"].includes(mode) &&
+      order.includes("bharatstock") &&
+      !!(process.env.BHARATSTOCK_API_KEY || process.env.BHARATSTOCK_KEY) &&
+      process.env.BHARATSTOCK_USAGE_CONFIRMED === "true"
+    : provider.includes("indianapi")
+      ? ["auto", "indianapi"].includes(mode) &&
+        order.includes("indianapi") &&
+        !!(process.env.INDIAN_API_KEY || process.env.INDIAN_API_API_KEY) &&
+        process.env.INDIAN_API_USAGE_CONFIRMED === "true"
+      : provider.includes("nse")
+        ? mode === "nse-licensed" &&
+          process.env.NSE_LICENSE_CONFIRMED === "true"
+        : mode === "authorized" && !!process.env.AUTHORIZED_FEED_URL;
+  if (!enabled) return;
+  try {
+    return validateSnapshot(pinned, symbol);
+  } catch {
+    return;
+  }
+}
+async function snapshotOrPinned(d: Desk, symbol: SymbolId) {
+  try {
+    return { snapshot: await snapshot(symbol), fallback: false };
+  } catch (error) {
+    const pinned = permittedPinnedSnapshot(d, symbol);
+    if (!pinned) throw error;
+    return { snapshot: structuredClone(pinned), fallback: true };
+  }
 }
 export async function prepare(d: Desk, symbol: SymbolId) {
   const s = await snapshot(symbol);
@@ -90,7 +148,7 @@ export async function currentPrices(d?: Desk, required?: SymbolId) {
     );
     const snapshots = await Promise.all(
       [...new Set([...held, ...(required ? [required] : [])])].map((s) =>
-        snapshot(s),
+        snapshotOrPinned(d, s).then((result) => result.snapshot),
       ),
     );
     comparableMarks(d, snapshots);
@@ -128,7 +186,10 @@ export async function execute(
     if (!(error instanceof ResearchAbstentionError)) throw error;
     d.hearings ??= [];
     d.hearings.push(error.hearing);
-    progress("Verified research saved · Judge abstained · " + error.hearing.abstention?.code);
+    progress(
+      "Verified research saved · Judge abstained · " +
+        error.hearing.abstention?.code,
+    );
     throw error;
   }
 }
@@ -269,8 +330,26 @@ export async function shock(
   return { item: reviewed.item, results };
 }
 export async function view(d: Desk, symbol: SymbolId) {
-  const s = await snapshot(symbol),
-    w = await watchlist(symbol),
+  const resolved = await snapshotOrPinned(d, symbol),
+    s = resolved.snapshot,
+    w = resolved.fallback
+      ? [
+          {
+            symbol,
+            name: companies[symbol].name,
+            sector: companies[symbol].sector,
+            price: s.metadata?.mark ?? s.rows.at(-1)!.close,
+            change:
+              s.rows.length > 1
+                ? (s.rows.at(-1)!.close / s.rows.at(-2)!.close - 1) * 100
+                : 0,
+            series: s.rows.slice(-30).map((row) => row.close),
+            date: s.rows.at(-1)!.date,
+            ref: s.ref,
+            provider: s.provider,
+          },
+        ]
+      : await watchlist(symbol),
     prices = await currentPrices(d, symbol);
   const forecasts = d.forecasts,
     claims = forecasts.flatMap((f) => f.arguments.map((a) => ({ a, f })));
@@ -354,6 +433,7 @@ export async function view(d: Desk, symbol: SymbolId) {
     chartSources,
     mode: s.mode,
     provider: s.provider,
+    marketSnapshotFallback: resolved.fallback,
     watchlist: w,
     rows: s.rows,
     ref: s.ref,

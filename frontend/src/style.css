@@ -249,6 +249,15 @@ main {
   padding: 5px 10px;
   background: #1b2922;
 }
+.feed-fallback {
+  margin: 12px 32px 0;
+  padding: 10px 14px;
+  border: 1px solid #806b38;
+  border-radius: 8px;
+  background: #2b2619;
+  color: #e8d39d;
+  font-size: 12px;
+}
 .workspace {
   max-width: 1650px;
   margin: auto;
@@ -1068,10 +1077,24 @@ footer {
   }
 }
 /* Context controls wrap on narrow screens and never widen the document. */
-.heading-actions { flex-wrap: wrap; min-width: 0; max-width: 100%; }
-.heading-actions select { max-width: 100%; min-width: 0; }
-.dl-row { overflow-wrap: anywhere; }
+.heading-actions {
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+.heading-actions select {
+  max-width: 100%;
+  min-width: 0;
+}
+.dl-row {
+  overflow-wrap: anywhere;
+}
 @media (max-width: 600px) {
- .heading-actions { width: 100%; }
- .heading-actions select[aria-label="Research context"] { width: 100%; flex-basis: 100%; }
+  .heading-actions {
+    width: 100%;
+  }
+  .heading-actions select[aria-label="Research context"] {
+    width: 100%;
+    flex-basis: 100%;
+  }
 }

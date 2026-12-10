@@ -216,13 +216,21 @@ function App() {
           </div>
           <span className="feed-state">
             <i />
-            {data?.mode === "Authorized"
-              ? "Authorized market feed"
-              : data
-                ? "Synthetic market feed"
-                : "Research terminal"}
+            {data?.marketSnapshotFallback
+              ? "Pinned authorized market snapshot"
+              : data?.mode === "Authorized"
+                ? "Authorized market feed"
+                : data
+                  ? "Synthetic market feed"
+                  : "Research terminal"}
           </span>
         </header>
+        {data?.marketSnapshotFallback && (
+          <div className="feed-fallback" role="status">
+            Live market providers are temporarily unavailable. Showing this
+            session’s latest permitted, validated market snapshot.
+          </div>
+        )}
         <div className="workspace">
           <div className="page-heading">
             <div>

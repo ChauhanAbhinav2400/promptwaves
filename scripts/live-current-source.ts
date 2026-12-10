@@ -1,0 +1,2 @@
+import 'dotenv/config';import {investigate} from '../backend/src/providers/investigation';import {writeFile} from 'node:fs/promises';
+const r=await investigate('https://www.rbi.org.in/scripts/BS_PressReleaseDisplay.aspx?prid=64163','INFY');await writeFile('.data/judging-current-money.json',JSON.stringify(r,null,2));for(const d of r.documents.filter(x=>x.url.includes('rbi.org.in'))){const i=d.text.indexOf('Date :');console.log(JSON.stringify({url:d.url,title:d.title,excerpt:d.text.slice(i,i+4400)}));}console.log(JSON.stringify(r.attempts));

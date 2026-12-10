@@ -1,0 +1,15 @@
+import "dotenv/config";
+import {request} from "@playwright/test";
+import {readFile,writeFile} from "node:fs/promises";
+const api=await request.newContext({baseURL:"http://127.0.0.1:5188",storageState:".data/final-browser.json",extraHTTPHeaders:{"X-Judge-Code":process.env.JUDGE_ACCESS_CODE!,"X-Research-Context":"market"}});
+const response=await api.get('/api/forecasts');
+if(!response.ok())throw Error('Forecast read failed');
+const before=JSON.parse(await readFile('.data/final-persistence-before.json','utf8'));
+const forecasts=await response.json();
+const evidence=await (await api.get('/api/evidence')).json();
+const integrity=await (await api.get('/api/integrity')).json();
+const checks={mongoConfigured:!!process.env.MONGODB_URI,forecastsUnchanged:JSON.stringify(forecasts)===JSON.stringify(before.forecasts),evidenceUnchanged:JSON.stringify(evidence)===JSON.stringify(before.evidence),chain:integrity.chain};
+await writeFile('docs/final-persistence-check.json',JSON.stringify({at:new Date().toISOString(),checks},null,2));
+console.log(JSON.stringify(checks));
+if(Object.values(checks).some(v=>!v))process.exitCode=1;
+await api.dispose();

@@ -5,3 +5,10 @@ dist/
 test-results/
 playwright-report/
 *.log
+
+# Private verification captures may contain licensed market series.
+docs/*.json
+!docs/evaluation.json
+!docs/authorized-feed.schema.json
+docs/screenshots/live-*
+docs/demo.webm

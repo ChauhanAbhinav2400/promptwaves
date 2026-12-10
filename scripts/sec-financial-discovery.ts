@@ -1,0 +1,2 @@
+import 'dotenv/config';import {discoverFinancials} from '../backend/src/providers/sec-filings';import {admit} from '../backend/src/evidence/firewall';import {writeFile} from 'node:fs/promises';
+const results=[];for(const s of ['INFY','HDFCBANK','ICICIBANK'] as const){const r=await discoverFinancials(s);results.push({symbol:s,...r});console.log(JSON.stringify({symbol:s,documents:r.documents.map(d=>({url:d.ref,fact:d.fact,eligible:admit(d).eligible})),attempts:r.attempts}));}await writeFile('docs/sec-financial-discovery.json',JSON.stringify(results,null,2));

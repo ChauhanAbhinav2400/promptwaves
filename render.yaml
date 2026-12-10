@@ -1,0 +1,109 @@
+services:
+  - type: web
+    name: signalcourt
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: "production"
+      - key: MARKET_DISK_CACHE
+        value: "true"
+      - key: HOST
+        value: "0.0.0.0"
+      - key: AI_PROVIDER_ORDER
+        value: "groq,openrouter,gemini"
+      - key: AI_FREE_ONLY
+        value: "true"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: "openai/gpt-oss-120b"
+      - key: GROQ_FAST_MODEL
+        value: "openai/gpt-oss-20b"
+      - key: GROQ_FREE_TIER_CONFIRMED
+        value: "false"
+      - key: GROQ_RPM
+        value: "30"
+      - key: GROQ_TPM
+        value: "8000"
+      - key: GROQ_CONCURRENCY
+        value: "2"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: "gemini-3.8-flash"
+      - key: GEMINI_FREE_TIER_CONFIRMED
+        value: "false"
+      - key: GEMINI_RPM
+        value: "5"
+      - key: GEMINI_TPM
+        value: "15000"
+      - key: GEMINI_CONCURRENCY
+        value: "2"
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: OPENROUTER_MODEL
+        value: "nvidia/nemotron-3.5-super-vl:free"
+      - key: OPENROUTER_RPM
+        value: "5"
+      - key: OPENROUTER_TPM
+        value: "15000"
+      - key: OPENROUTER_CONCURRENCY
+        value: "1"
+      - key: AI_REQUEST_TIMEOUT_MS
+        value: "30000"
+      - key: AI_PROVIDER_TIMEOUT_MS
+        value: "35000"
+      - key: AI_DEADLINE_MS
+        value: "150000"
+      - key: AI_QUEUE_WAIT_MS
+        value: "130000"
+      - key: AI_COOLDOWN_MS
+        value: "60000"
+      - key: MONGODB_URI
+        sync: false
+      - key: JUDGE_ACCESS_CODE
+        sync: false
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: MARKET_DATA_PROVIDER
+        value: "auto"
+      - key: MARKET_DATA_PROVIDER_ORDER
+        value: "bharatstock,indianapi"
+      - key: INDIAN_API_KEY
+        sync: false
+      - key: INDIAN_API_BASE_URL
+        value: "https://stock.indianapi.in"
+      - key: INDIAN_API_USAGE_CONFIRMED
+        value: "false"
+      - key: INDIANAPI_DAILY_LIMIT
+        value: "50"
+      - key: BHARATSTOCK_API_KEY
+        sync: false
+      - key: BHARATSTOCK_BASE_URL
+        value: "https://bharatstockapi.com"
+      - key: BHARATSTOCK_USAGE_CONFIRMED
+        value: "false"
+      - key: BHARATSTOCK_DAILY_LIMIT
+        value: "50"
+      - key: MARKET_CACHE_MS
+        value: "900000"
+      - key: MARKET_CACHE_MAX_MS
+        value: "86400000"
+      - key: NSE_LICENSE_CONFIRMED
+        value: "false"
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: INVESTIGATION_MAX_DOCUMENTS
+        value: "5"
+      - key: SEC_USER_AGENT
+        sync: false
+      - key: MAX_POSITION_WEIGHT
+        value: "0.15"
+      - key: MAX_SECTOR_WEIGHT
+        value: "0.30"
+      - key: MIN_CASH_WEIGHT
+        value: "0.10"
+      - key: MAX_DRAWDOWN
+        value: "0.10"

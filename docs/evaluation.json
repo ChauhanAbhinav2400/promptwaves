@@ -1,0 +1,305 @@
+{
+  "fixture": "synthetic/1",
+  "generated": "2026-12-09T21:56:57.388Z",
+  "firewall": {
+    "cases": 20,
+    "benign": 4,
+    "benignBlocked": 0,
+    "adversarial": 12,
+    "adversarialBlocked": 12,
+    "ambiguous": 4,
+    "ambiguousHeld": 4,
+    "unsupportedAdmissions": 0,
+    "changedDecisionsOnExcluded": 0
+  },
+  "baseline": [
+    {
+      "symbol": "RELIANCE",
+      "windows": 26,
+      "tested": 21,
+      "brier": 0.2644641678023404,
+      "constant50": 0.25,
+      "reliability": {
+        "method": "frequency",
+        "probability": 0.5163043478260869,
+        "advantage": false,
+        "windows": 26,
+        "heldOut": 16,
+        "metrics": [
+          {
+            "method": "neutral",
+            "sample": 16,
+            "brier": 0.25,
+            "brierSkill": 0,
+            "logLoss": 0.6931471805599453
+          },
+          {
+            "method": "frequency",
+            "sample": 16,
+            "brier": 0.2906756666959522,
+            "brierSkill": -0.16270266678380874,
+            "logLoss": 0.7860442615800908
+          },
+          {
+            "method": "shrinkage",
+            "sample": 16,
+            "brier": 0.26331732293517945,
+            "brierSkill": -0.05326929174071782,
+            "logLoss": 0.7206741598618729
+          },
+          {
+            "method": "momentum",
+            "sample": 16,
+            "brier": 0.24245765841639644,
+            "brierSkill": 0.03016936633441425,
+            "logLoss": 0.6780389250237939
+          }
+        ],
+        "coverage": 0.6153846153846154,
+        "abstention": 0,
+        "reliabilityBins": [],
+        "reason": "Predictive advantage not established; estimate strongly shrunk toward neutral"
+      }
+    },
+    {
+      "symbol": "TCS",
+      "windows": 26,
+      "tested": 21,
+      "brier": 0.27648019631768667,
+      "constant50": 0.25,
+      "reliability": {
+        "method": "momentum",
+        "probability": 0.5108695652173914,
+        "advantage": false,
+        "windows": 26,
+        "heldOut": 16,
+        "metrics": [
+          {
+            "method": "neutral",
+            "sample": 16,
+            "brier": 0.25,
+            "brierSkill": 0,
+            "logLoss": 0.6931471805599453
+          },
+          {
+            "method": "frequency",
+            "sample": 16,
+            "brier": 0.258750093467637,
+            "brierSkill": -0.035000373870547996,
+            "logLoss": 0.7131847871109821
+          },
+          {
+            "method": "shrinkage",
+            "sample": 16,
+            "brier": 0.25321454857470027,
+            "brierSkill": -0.012858194298801084,
+            "logLoss": 0.6998740031286073
+          },
+          {
+            "method": "momentum",
+            "sample": 16,
+            "brier": 0.24399251294279767,
+            "brierSkill": 0.024029948228809328,
+            "logLoss": 0.6811158627640677
+          }
+        ],
+        "coverage": 0.6153846153846154,
+        "abstention": 0,
+        "reliabilityBins": [],
+        "reason": "Predictive advantage not established; estimate strongly shrunk toward neutral"
+      }
+    },
+    {
+      "symbol": "INFY",
+      "windows": 26,
+      "tested": 21,
+      "brier": 0.26897872063308725,
+      "constant50": 0.25,
+      "reliability": {
+        "method": "neutral",
+        "probability": 0.5,
+        "advantage": false,
+        "windows": 26,
+        "heldOut": 16,
+        "metrics": [
+          {
+            "method": "neutral",
+            "sample": 16,
+            "brier": 0.25,
+            "brierSkill": 0,
+            "logLoss": 0.6931471805599453
+          },
+          {
+            "method": "frequency",
+            "sample": 16,
+            "brier": 0.2634912427865167,
+            "brierSkill": -0.0539649711460668,
+            "logLoss": 0.7203679100281059
+          },
+          {
+            "method": "shrinkage",
+            "sample": 16,
+            "brier": 0.2567571692283726,
+            "brierSkill": -0.027028676913490424,
+            "logLoss": 0.7066858958603826
+          },
+          {
+            "method": "momentum",
+            "sample": 16,
+            "brier": 0.247009286132926,
+            "brierSkill": 0.011962855468296008,
+            "logLoss": 0.6871360539440108
+          }
+        ],
+        "coverage": 0.6153846153846154,
+        "abstention": 0,
+        "reliabilityBins": [],
+        "reason": "Predictive advantage not established; estimate strongly shrunk toward neutral"
+      }
+    },
+    {
+      "symbol": "HDFCBANK",
+      "windows": 26,
+      "tested": 21,
+      "brier": 0.26725713770678,
+      "constant50": 0.25,
+      "reliability": {
+        "method": "neutral",
+        "probability": 0.5054347826086957,
+        "advantage": false,
+        "windows": 26,
+        "heldOut": 16,
+        "metrics": [
+          {
+            "method": "neutral",
+            "sample": 16,
+            "brier": 0.25,
+            "brierSkill": 0,
+            "logLoss": 0.6931471805599453
+          },
+          {
+            "method": "frequency",
+            "sample": 16,
+            "brier": 0.2612316651957384,
+            "brierSkill": -0.04492666078295371,
+            "logLoss": 0.7157361617684982
+          },
+          {
+            "method": "shrinkage",
+            "sample": 16,
+            "brier": 0.2553720497807249,
+            "brierSkill": -0.021488199122899676,
+            "logLoss": 0.7039076606997055
+          },
+          {
+            "method": "momentum",
+            "sample": 16,
+            "brier": 0.24599044231939216,
+            "brierSkill": 0.01603823072243138,
+            "logLoss": 0.685120753993559
+          }
+        ],
+        "coverage": 0.6153846153846154,
+        "abstention": 0,
+        "reliabilityBins": [],
+        "reason": "Predictive advantage not established; estimate strongly shrunk toward neutral"
+      }
+    },
+    {
+      "symbol": "ICICIBANK",
+      "windows": 26,
+      "tested": 21,
+      "brier": 0.2513629436880779,
+      "constant50": 0.25,
+      "reliability": {
+        "method": "frequency",
+        "probability": 0.483695652173913,
+        "advantage": false,
+        "windows": 26,
+        "heldOut": 16,
+        "metrics": [
+          {
+            "method": "neutral",
+            "sample": 16,
+            "brier": 0.25,
+            "brierSkill": 0,
+            "logLoss": 0.6931471805599453
+          },
+          {
+            "method": "frequency",
+            "sample": 16,
+            "brier": 0.26327055850303305,
+            "brierSkill": -0.05308223401213219,
+            "logLoss": 0.7247424332668578
+          },
+          {
+            "method": "shrinkage",
+            "sample": 16,
+            "brier": 0.25263099994068633,
+            "brierSkill": -0.010523999762745317,
+            "logLoss": 0.6989049914701094
+          },
+          {
+            "method": "momentum",
+            "sample": 16,
+            "brier": 0.24546037500743645,
+            "brierSkill": 0.018158499970254205,
+            "logLoss": 0.6840658270523421
+          }
+        ],
+        "coverage": 0.6153846153846154,
+        "abstention": 0,
+        "reliabilityBins": [],
+        "reason": "Predictive advantage not established; estimate strongly shrunk toward neutral"
+      }
+    },
+    {
+      "symbol": "ITC",
+      "windows": 26,
+      "tested": 21,
+      "brier": 0.2823144022771208,
+      "constant50": 0.25,
+      "reliability": {
+        "method": "momentum",
+        "probability": 0.4945652173913043,
+        "advantage": false,
+        "windows": 26,
+        "heldOut": 16,
+        "metrics": [
+          {
+            "method": "neutral",
+            "sample": 16,
+            "brier": 0.25,
+            "brierSkill": 0,
+            "logLoss": 0.6931471805599453
+          },
+          {
+            "method": "frequency",
+            "sample": 16,
+            "brier": 0.2836256935644172,
+            "brierSkill": -0.13450277425766877,
+            "logLoss": 0.7621072458140843
+          },
+          {
+            "method": "shrinkage",
+            "sample": 16,
+            "brier": 0.26397127769595935,
+            "brierSkill": -0.0558851107838374,
+            "logLoss": 0.7211971754662803
+          },
+          {
+            "method": "momentum",
+            "sample": 16,
+            "brier": 0.2527861933169524,
+            "brierSkill": -0.011144773267809605,
+            "logLoss": 0.6987819012180292
+          }
+        ],
+        "coverage": 0.6153846153846154,
+        "abstention": 0,
+        "reliabilityBins": [],
+        "reason": "Predictive advantage not established; estimate strongly shrunk toward neutral"
+      }
+    }
+  ]
+}

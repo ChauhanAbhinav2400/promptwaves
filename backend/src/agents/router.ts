@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
+import { AsyncLocalStorage } from "node:async_hooks";
+export const researchRun = new AsyncLocalStorage<string>();
 export type ProviderId = "groq" | "gemini" | "openrouter";
 export type ErrorKind =
   | "RATE_LIMIT"
@@ -17,8 +19,11 @@ export class ProviderError extends Error {
   constructor(
     public kind: ErrorKind,
     public retryAfterMs = 0,
+    public httpStatus?: number,
+    public providerReason?: string,
+    cause?: unknown,
   ) {
-    super(kind);
+    super(kind, {cause});
   }
 }
 export function classify(error: unknown): ProviderError {
@@ -44,10 +49,13 @@ export function classify(error: unknown): ProviderError {
                   ? "TIMEOUT"
                   : error instanceof z.ZodError || error instanceof SyntaxError
                     ? "CONTRACT"
-                    : "PROVIDER",
+                    : "PROVIDER", 0, code, undefined, error,
   );
 }
 export type Audit = {
+  runId?: string;
+  httpStatus?: number;
+  providerReason?: string;
   diagnostics?: {category: string; issues: {path: string; requirement: string; receivedType: string; fields?: string[]}[]};
   role: string;
   provider: string;
@@ -112,6 +120,7 @@ const digest = (s: unknown) =>
 export const routingEvents: (Audit & { at: string; event: string })[] = [];
 function event(a: Audit, event: string) {
   routingEvents.push({ ...a, at: new Date().toISOString(), event });
+  console.info(JSON.stringify({type:"ai-routing",event,...a,at:new Date().toISOString()}));
   if (routingEvents.length > 300) routingEvents.shift();
 }
 export class AIRouter {
@@ -152,10 +161,12 @@ export class AIRouter {
       ...(task.signal ? [task.signal] : []),
     ]);
     let reason = "";
+    let lastFailure: unknown;
     for (const id of order) {
       const a = this.adapters.find((a) => a.id === id);
       if (!a) continue;
       const audit: Audit = {
+        runId: researchRun.getStore(),
         role: task.role,
         provider: id,
         model: a.model(),
@@ -186,8 +197,8 @@ export class AIRouter {
         z.toJSONSchema(task.schema),
         a.id,
         a.model(),
-        "prompt/2",
-        "schema/2",
+        "prompt/3-id-selection",
+        "schema/3-id-selection",
         "policy/2",
       ]);
       const cached = this.cache.get(key);
@@ -204,6 +215,7 @@ export class AIRouter {
           return (await this.pending.get(key)) as { data: T; audit: Audit };
         } catch (e) {
           const error = classify(e);
+          lastFailure = e;
           if (["REFUSAL", "CANCELLED"].includes(error.kind)) throw error;
           reason = [reason, id + ":" + error.kind].filter(Boolean).join(" → ");
           continue;
@@ -258,6 +270,7 @@ export class AIRouter {
           return (await this.pending.get(key)) as { data: T; audit: Audit };
         } catch (e) {
           const error = classify(e);
+          lastFailure = e;
           if (["REFUSAL", "CANCELLED"].includes(error.kind)) throw error;
           reason = [reason, id + ":" + error.kind].filter(Boolean).join(" → ");
           continue;
@@ -336,6 +349,9 @@ export class AIRouter {
               return value;
             } catch (e) {
               const error = classify(e);
+          lastFailure = e;
+              audit.httpStatus = error.httpStatus;
+              audit.providerReason = error.providerReason;
               if (error.kind === "CONTRACT") {
                 audit.diagnostics = {category: e instanceof SyntaxError ? "INVALID_JSON" : "SCHEMA_OR_EVIDENCE", issues: e instanceof z.ZodError ? e.issues.map(issue => {
                   let value: any = parsed;
@@ -399,12 +415,13 @@ export class AIRouter {
         return await work;
       } catch (e) {
         const error = classify(e);
+          lastFailure = e;
         if (["REFUSAL", "CANCELLED"].includes(error.kind)) throw error;
         reason = [reason, id + ":" + error.kind].filter(Boolean).join(" → ");
       } finally {
         this.pending.delete(key);
       }
     }
-    throw new Error("AI task unavailable: " + reason);
+    throw new Error("AI task unavailable: " + reason, {cause:lastFailure});
   }
 }

@@ -19,11 +19,18 @@ function schema(t: Task<unknown>) {
 async function json(url: string, init: RequestInit) {
   const r = await fetch(url, { ...init, redirect: "error" });
   if (!r.ok) {
+    const body = await r.json().catch(()=>({}));
+    const message = String(body?.error?.message || body?.message || "").toLowerCase();
+    // Only retain allowlisted reason categories, never arbitrary response text.
+    const reason = /invalid.*key|invalid.*token|no auth|missing.*auth|user not found/.test(message) ? "INVALID_OR_MISSING_CREDENTIAL"
+      : /disabled|revoked/.test(message) ? "CREDENTIAL_DISABLED"
+      : /permission|not allowed|access denied|entitle/.test(message) ? "ACCESS_DENIED"
+      : /region|country/.test(message) ? "REGION_RESTRICTED" : "HTTP_REQUEST_REJECTED";
     const raw = r.headers.get("retry-after") || "0",
       delay = Number.isFinite(Number(raw))
         ? Number(raw) * 1000
         : Math.max(0, Date.parse(raw) - Date.now());
-    throw new ProviderError(classify({ status: r.status }).kind, delay);
+    throw new ProviderError(classify({ status: r.status }).kind, delay, r.status, reason);
   }
   return r.json();
 }
@@ -118,6 +125,7 @@ export const adapters: Adapter[] = (
               throw new ProviderError(
                 classify({ status: r.status }).kind,
                 Number(r.headers.get("retry-after") || 0) * 1000,
+                r.status, "HTTP_REQUEST_REJECTED",
               );
             return r;
           },

@@ -26,7 +26,6 @@ it("uses separate model requests, challenges, validated dispositions and measure
         : evidence.find(e=>e.id===ctx.evidence[0].id)!;
       const choice = {
         id: e.id,
-        key: e.fact!.key,
         qualification: "sample",
         sufficient: true,
         ...(sys.startsWith("Weigh") ? { accepted: [e.id] } : {}),

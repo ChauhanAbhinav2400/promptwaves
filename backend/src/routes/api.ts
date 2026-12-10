@@ -4,7 +4,7 @@ import { investigate, documentText } from "../providers/investigation";
 import { verifyClaims } from "../evidence/claims";
 import { semantic } from "../agents/court";
 import { review, clean, indicators } from "../evidence/firewall";
-import { hasAI, routingEvents } from "../agents/router";
+import { hasAI, routingEvents, researchRun } from "../agents/router";
 import { indianData,marketRequests } from "../providers/commercial";
 import { comparableMarks } from "../portfolio/marks";
 import { aiRouter } from "../agents/adapters";
@@ -69,6 +69,11 @@ export function createApp() {
     runs = new Map<string, Run>();
   let busy = 0;
   app.disable("x-powered-by");
+  // Render terminates public traffic at its proxy. Trust only the immediate
+  // hop, not arbitrary client-prepended X-Forwarded-For entries. Local default
+  // remains false; do not claim knowledge of an undocumented deeper hop count.
+  app.set("trust proxy", process.env.RENDER === "true" ? 1 : false);
+  app.use((_q,_r,next)=>researchRun.run(randomUUID(),next));
   app.use((q, _r, next) => {
     const c = q.headers["x-research-context"];
     contexts.run(
@@ -104,7 +109,7 @@ export function createApp() {
     }),
   );
   router.get("/health", (_q, r) =>
-    r.json({ service: "SignalCourt", mode: providerMode(), status: "ok" }),
+    r.json({ service: "SignalCourt", mode: providerMode(), status: "ok", revision: process.env.RENDER_GIT_COMMIT || "local", contract:"evidence-id-v3" }),
   );
   router.use((q, r, next) => {
     if (q.method !== "GET" && q.headers.origin) {
@@ -285,7 +290,7 @@ export function createApp() {
       r.status(429).json({ error: "Investigation capacity in use" });
       return;
     }
-    const run: Run = { owner, id: randomUUID(), state: "running", events: [] };
+    const run: Run = { owner, id: researchRun.getStore() || randomUUID(), state: "running", events: [] };
     runs.set(run.id, run);
     busy++;
     const emit = (step: string) =>
@@ -370,7 +375,7 @@ export function createApp() {
       r.status(429).json({ error: "Research capacity in use" });
       return;
     }
-    const run: Run = { id: randomUUID(), owner, state: "running", events: [] };
+    const run: Run = { id: researchRun.getStore() || randomUUID(), owner, state: "running", events: [] };
     runs.set(run.id, run);
     busy++;
     const emit = (step: string) =>
@@ -445,7 +450,7 @@ export function createApp() {
     const run: Run | undefined = background
       ? {
           owner: r.locals.id,
-          id: randomUUID(),
+          id: researchRun.getStore() || randomUUID(),
           state: "running",
           events: [
             {

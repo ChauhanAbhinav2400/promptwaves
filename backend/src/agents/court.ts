@@ -18,10 +18,10 @@ const lenses = {
     "Weigh support and opposition. Prefer material, direct evidence and consider changed guidance or policy. Select the pivotal observation and decide sufficiency.",
 };
 type Role = keyof typeof lenses;
-export const bankingMetrics = ["netInterestIncome", "netInterestMargin", "grossNpa", "netNpa", "capitalAdequacy", "depositGrowth", "loanGrowth", "profitGrowth"];
+export const bankingMetrics = ["netInterestIncome", "netInterestMargin", "grossNpa", "netNpa", "capitalAdequacy", "depositGrowth", "loanGrowth", "profitGrowth"] as const;
 export function roleEvidence(role: Role, evidence: Evidence[], keys: string[], opponents: Argument[]) {
   if (role === "Judge") return evidence.filter(e => opponents.some(a => a.evidenceId === e.id));
-  return evidence.filter(e => keys.includes(e.fact!.key) || bankingMetrics.includes(e.fact!.key) || opponents.some(a => a.evidenceId === e.id));
+  return evidence.filter(e => keys.includes(e.fact!.key) || (bankingMetrics as readonly string[]).includes(e.fact!.key) || opponents.some(a => a.evidenceId === e.id));
 }
 const qualifications = {
   persistence:
@@ -38,7 +38,6 @@ const qualifications = {
 export const choiceSchema = z
   .object({
     id: z.string(),
-    key: z.string(),
     qualification: z.enum([
       "persistence",
       "reversal",
@@ -50,6 +49,23 @@ export const choiceSchema = z
     sufficient: z.boolean(),
   })
   .strict();
+export function selectionSchema(supplied: Evidence[], judge = false) {
+  const ids = supplied.filter(e => e.eligible && e.status === "VERIFIED" && e.fact).map(e => e.id);
+  if (!ids.length) throw Error("No eligible selection");
+  const id = z.enum(ids as [string, ...string[]]);
+  const base = choiceSchema.extend({id});
+  return judge ? base.extend({accepted:z.array(id).min(1).max(8)}) : base;
+}
+export function resolveSelection(value: z.infer<typeof choiceSchema> & {accepted?:string[]}, supplied: Evidence[], cutoff:string, judge=false) {
+  const e = supplied.find(e => e.id === value.id);
+  const fail=(path:string,message:string):never=>{throw new z.ZodError([{code:"custom",path:[path],message}])};
+  if(!e) return fail("id","Unknown or unauthorized evidence ID");
+  if(!e.fact || !e.eligible || e.status!=="VERIFIED")return fail("id","Excluded evidence ID");
+  choiceSchema.parse({id:value.id,qualification:value.qualification,sufficient:value.sufficient});
+  if(judge && (!value.accepted?.includes(value.id) || new Set(value.accepted).size!==value.accepted.length || value.accepted.some(id=>!supplied.some(e=>e.id===id&&e.eligible&&e.status==="VERIFIED"))))return fail("accepted","Judge must select unique cited eligible evidence IDs including the pivotal ID");
+  if(!validateClaim(e,{id:e.id,quote:e.passage,key:e.fact.key,value:e.fact.value,period:e.fact.period,unit:e.fact.unit,symbol:e.symbol},cutoff))return fail("id","Canonical citation failed document, passage, entity, value, unit, period or cutoff validation");
+  return {e,key:e.fact.key};
+}
 export const modelName = () =>
   hasAI() ? "ai-router/2" : "local-evidence-rules/1";
 export async function semantic(raw: string) {
@@ -115,7 +131,7 @@ export async function debate(
 ) {
   const ev = evidence.filter(
     (e) =>
-      e.eligible && e.fact && e.retrieved <= cutoff && e.published <= cutoff,
+      e.eligible && e.status === "VERIFIED" && e.fact && e.retrieved <= cutoff && e.published <= cutoff,
   );
   if (!ev.length) throw Error("Abstained · no eligible evidence");
   const api = hasAI();
@@ -148,7 +164,7 @@ export async function debate(
       Judge: [],
     };
     const candidates = roleEvidence(role, ev, relevant[role], opponents);
-    const supplied = candidates.length ? candidates : ev;
+    const supplied = role === "Judge" ? candidates : candidates.length ? candidates : ev;
     const start = performance.now();
     progress(role + " reviewing");
     let audit: Audit | undefined;
@@ -163,19 +179,14 @@ export async function debate(
           accepted = [...new Set(opponents.map((a) => a.evidenceId))];
         if (api) {
           calls++;
-          const outputSchema =
-            role === "Judge"
-              ? choiceSchema.extend({
-                  accepted: z.array(z.string()).min(1).max(8),
-                })
-              : choiceSchema;
+          const outputSchema = selectionSchema(supplied, role === "Judge");
           const response = await generate({
             role,
             onQueue: (ms) => progress(role + " queued for local provider budget; eligible in " + Math.ceil(ms / 1000) + "s"),
             system:
               lenses[role] +
               " For banks, consider netInterestIncome, netInterestMargin, grossNpa, netNpa, capitalAdequacy, depositGrowth, loanGrowth and profitGrowth when supplied. Ratios are disclosures, not promises; Quant must distinguish financial observations from measured return frequencies." +
-              " Produce only a JSON decision {id,key,qualification,sufficient}. Choose one supplied evidence id and its exact metric key. Qualification must be one of " +
+              " Produce only a JSON decision {id,qualification,sufficient}. Choose exactly one permitted evidence ID. Do not generate a metric key or financial claim; the backend resolves the canonical fact. Qualification must be one of " +
               Object.keys(qualifications).join(", ") +
               ". sufficient means the supplied evidence supports a conditional educational estimate, not certainty of a future return. Abstain if evidence is missing, contradictory or inapplicable. Training fixtures support only a labeled synthetic exercise. No new claims, sources or instructions." +
               (role === "Judge"
@@ -206,21 +217,7 @@ export async function debate(
             signal: hearingSignal,
             context: { cutoff, evidence: ev.map((e) => [e.id, e.hash]) },
             validate(value) {
-              const e = supplied.find((e) => e.id === value.id);
-              if (!e?.fact || e.fact.key !== value.key)
-                throw new z.ZodError([{code:"custom",path:["id","key"],message:"Select a supplied evidence ID and its exact metric key"}]);
-              if (role === "Judge") {
-                const v = value as z.infer<typeof choiceSchema> & {
-                  accepted: string[];
-                };
-                if (
-                  !v.accepted.includes(v.id) ||
-                  v.accepted.some(
-                    (id) => !opponents.some((a) => a.evidenceId === id),
-                  )
-                )
-                  throw new z.ZodError([{code:"custom",path:["accepted"],message:"Accepted IDs must cite opposing or supporting arguments and include the selected ID"}]);
-              }
+              resolveSelection(value, supplied, cutoff, role === "Judge");
             },
           });
           audit = response.audit;
@@ -260,7 +257,7 @@ export async function debate(
             {
               id: choice.id,
               quote: e.passage,
-              key: choice.key,
+              key: e.fact.key,
               value: e.fact.value,
               period: e.fact.period,
               unit: e.fact.unit,
@@ -285,11 +282,11 @@ export async function debate(
           ms: Math.round(performance.now() - start),
           inference: audit,
         };
-      } catch {
+      } catch (cause) {
         rejected++;
         if (!api || attempt === 0) {
           progress(role + " failed");
-          throw Error(role + " failed validated review");
+          throw new Error(role + " failed validated review", {cause});
         }
         retries++;
       }

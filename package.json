@@ -1,0 +1,66 @@
+{
+  "name": "signalcourt",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "frontend",
+    "backend",
+    "packages/shared"
+  ],
+  "engines": {
+    "node": ">=22.16"
+  },
+  "scripts": {
+    "dev": "tsx watch backend/src/server.ts",
+    "build": "tsc --noEmit && vite build --config frontend/vite.config.ts",
+    "typecheck": "tsc --noEmit",
+    "start": "tsx backend/src/server.ts --production",
+    "test": "vitest run",
+    "evaluate": "tsx scripts/evaluate.ts",
+    "smoke:providers": "tsx scripts/providers.ts",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@google/genai": "^3.8.0",
+    "@radix-ui/react-dialog": "^1.1.15",
+    "@radix-ui/react-slot": "^1.5.3",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "dotenv": "^17.2.3",
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.2.1",
+    "fast-xml-parser": "^5.3.0",
+    "groq-sdk": "^0.37.0",
+    "helmet": "^8.1.0",
+    "lucide-react": "^0.552.0",
+    "mongodb": "^7.10.0",
+    "motion": "^12.23.24",
+    "pdfjs-dist": "5.4.394",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "recharts": "^3.3.0",
+    "tailwind-merge": "^3.7.3",
+    "tsx": "^4.20.6",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.1",
+    "@types/express": "^5.0.5",
+    "@types/node": "^22.18.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/supertest": "^6.0.3",
+    "@vitejs/plugin-react": "^4.7.0",
+    "autoprefixer": "^10.4.21",
+    "postcss": "^8.5.6",
+    "prettier": "^3.10.2",
+    "supertest": "^7.1.4",
+    "tailwindcss": "^3.4.18",
+    "typescript": "~5.9.3",
+    "vite": "^6.4.1",
+    "vitest": "^5.1.2"
+  }
+}

@@ -5,7 +5,7 @@ import { verifyClaims } from "../evidence/claims";
 import { semantic } from "../agents/court";
 import { review, clean, indicators } from "../evidence/firewall";
 import { hasAI, routingEvents } from "../agents/router";
-import { indianData } from "../providers/commercial";
+import { indianData,marketRequests } from "../providers/commercial";
 import { comparableMarks } from "../portfolio/marks";
 import { aiRouter } from "../agents/adapters";
 import { catalog, isOfficialDocument } from "../providers/catalog";
@@ -241,7 +241,7 @@ export function createApp() {
     });
   });
   router.get("/providers/routing", (_q, r) =>
-    r.json({ health: aiRouter.health(), events: routingEvents }),
+    r.json({ health: aiRouter.health(), events: routingEvents,marketRequests }),
   );
   router.get("/providers/catalog", (_q, r) => r.json(catalog));
   router.get("/evidence", async (_q, r) =>
